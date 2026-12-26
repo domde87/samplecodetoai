@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{TITLE}}</title>
+<style>
+:root{color-scheme:light;--page:#f9f9f9;--surface:#fff;--ink:#191919;--ink2:#666;--grid:#e7e7e7;--axis:#c2c2c2;--s1:#257de0;--s2:#f47230;--s3:#00b894}
+@media(prefers-color-scheme:dark){:root:where(:not([data-theme=light])){color-scheme:dark;--page:#0b0b0b;--surface:#191919;--ink:#efefef;--ink2:#9c9c9c;--grid:#303030;--axis:#474747;--s1:#338ced;--s2:#e76624;--s3:#00a888}}
+:root[data-theme=dark]{color-scheme:dark;--page:#0b0b0b;--surface:#191919;--ink:#efefef;--ink2:#9c9c9c;--grid:#303030;--axis:#474747;--s1:#338ced;--s2:#e76624;--s3:#00a888}
+*{box-sizing:border-box}body{margin:0;background:var(--page);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:1000px;margin:auto;padding:32px 16px 64px}h1{font-size:30px;line-height:1.2;margin:0}h2{font-size:21px;margin:44px 0 8px}h3{font-size:16px;margin:24px 0 4px}
+p{max-width:70ch;margin:8px 0}.sub,.meta,small{color:var(--ink2)}.meta{font-size:14px}small{font-size:13px}a{color:inherit;text-decoration-color:var(--s1);text-underline-offset:3px;overflow-wrap:anywhere}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(max(150px,30%),1fr));gap:12px;margin:24px 0}.tile,figure{background:var(--surface);border:1px solid var(--grid);border-radius:8px;padding:14px 16px}
+.tile span,.tile small{display:block;font-size:13px;color:var(--ink2)}.tile b{display:block;font-size:26px;font-weight:600}
+figure{margin:12px 0;position:relative}figcaption{font-weight:600}figcaption small{display:block;font-weight:400}svg{display:block;width:100%;touch-action:pan-y}svg:focus-visible{outline:2px solid var(--s1)}
+svg text{fill:var(--ink2);font-size:12px;font-variant-numeric:tabular-nums}.legend{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:13px;color:var(--ink2);margin:4px 0}.key{display:inline-block;width:16px;height:3px;border-radius:2px;vertical-align:middle;margin-right:6px}
+.tip{position:absolute;pointer-events:none;background:var(--surface);border:1px solid var(--axis);border-radius:6px;padding:6px 10px;font-size:13px;white-space:nowrap;visibility:hidden;top:112px;z-index:1}.tip b{margin-right:6px}
+ul{padding-left:20px;margin:6px 0}li{margin:6px 0}.tag{font-size:12px;border:1px solid var(--axis);border-radius:4px;padding:0 5px;color:var(--ink2)}time{color:var(--ink2);font-size:14px}
+summary{cursor:pointer;margin:8px 0}.scroll{overflow:auto;max-height:480px}table{border-collapse:collapse;font-size:14px;width:100%}th,td{padding:5px 10px;text-align:left;border-bottom:1px solid var(--grid);white-space:nowrap}th{position:sticky;top:0;background:var(--page)}.n{text-align:right;font-variant-numeric:tabular-nums}
+</style></head><body><main>
+<h1>{{TITLE}}</h1><p class="sub">{{SUB}}</p>
+{{OVERVIEW}}<div class="tiles">{{TILES}}</div>
+<h2>Andamento</h2><div id="charts"></div>
+<details><summary>Tabella dei dati giornalieri</summary>{{TABLE}}</details>
+<h2>Giornate estreme e news</h2>
+<p>Sono le sedute in cui il titolo si è mosso molto più del solito, in assoluto o rispetto al Nasdaq (|z| almeno {{THRESHOLD}}). I numeri corrispondono a quelli nel grafico del prezzo. Le news accanto portano la data di quella seduta. Google News di solito non indica l'ora, quindi alcune possono essere uscite dopo la chiusura, e la coincidenza non prova che siano la causa.</p>
+{{EVENTS}}
+<h2>News del periodo</h2>{{NEWS}}
+<h2>Metodo e limiti</h2>
+<p>La parte non spiegata viene da due regressioni lineari separate, una sul Nasdaq e una sull'indice di settore, stimate sull'intero periodo. Lo z-score usa la deviazione assoluta mediana, così i giorni estremi non gonfiano la scala. Il titolo può far parte dell'indice di settore: in quel caso il peso del settore risulta un po' sovrastimato.</p>
+<p>Quotazioni: {{SOURCES}}</p><p>Il report descrive il passato e non è una raccomandazione di investimento.</p>
+</main><script id="data" type="application/json">{{DATA}}</script>
+<script>
+const D=JSON.parse(document.getElementById('data').textContent),N=D.dates.length,NS='http://www.w3.org/2000/svg';
+const M='gen feb mar apr mag giu lug ago set ott nov dic'.split(' ');
+const nf=(v,d)=>v==null?'n.d.':v.toLocaleString('it-IT',{minimumFractionDigits:d,maximumFractionDigits:d,useGrouping:'always'});
+const el=(t,a,p,x)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);if(x!=null)e.textContent=x;p.append(e);return e};
+const ht=(t,c,p,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;p.append(e);return e};
+const fd=s=>{const[y,m,d]=s.split('-');return +d+' '+M[m-1]+' '+y};
+function chart(o){
+ const f=ht('figure','',document.getElementById('charts')),c=ht('figcaption','',f,o.title);ht('small','',c,o.sub);
+ if(o.series.length>1){const l=ht('div','legend',f);o.series.forEach(s=>{const i=ht('span','',l),k=ht('span','key',i);k.style.background=s.color;i.append(s.name)})}
+ const svg=el('svg',{tabindex:0,role:'img','aria-label':o.title+'. '+o.sub+'. Frecce sinistra e destra per leggere i valori.'},f),tip=ht('div','tip',f);let cur=N-1,draw;
+ function render(){
+  const W=svg.clientWidth||900,H=o.h,L=48,R=12,T=o.marks?58:10,B=24;svg.replaceChildren();svg.setAttribute('viewBox',`0 0 ${W} ${H}`);svg.style.height=H+'px';
+  const all=o.series.flatMap(s=>s.data).filter(v=>v!=null);let lo=o.min??Math.min(...all),hi=o.max??Math.max(...all);
+  const raw=(hi-lo)/4,p=10**Math.floor(Math.log10(raw)),st=[1,2,2.5,5,10].map(k=>k*p).find(k=>k>=raw);if(o.min==null)lo=Math.floor(lo/st)*st;if(o.max==null)hi=Math.ceil(hi/st)*st;
+  const x=i=>L+(W-L-R)*(i+.5)/N,y=v=>T+(H-T-B)*(hi-v)/(hi-lo);
+  for(const v of o.ticks||Array.from({length:Math.round((hi-lo)/st)+1},(_,i)=>lo+i*st)){el('line',{x1:L,x2:W-R,y1:y(v),y2:y(v),stroke:'var(--grid)'},svg);el('text',{x:L-8,y:y(v)+4,'text-anchor':'end'},svg,nf(v,st%1&&!o.ticks?1:0))}
+  D.dates.forEach((d,i)=>{if(i&&d.slice(0,7)!==D.dates[i-1].slice(0,7))el('text',{x:x(i),y:H-6},svg,M[+d.slice(5,7)-1])});
+  (o.refs||[]).forEach(v=>el('line',{x1:L,x2:W-R,y1:y(v),y2:y(v),stroke:'var(--ink2)','stroke-width':1.5,'stroke-dasharray':'6 4'},svg));
+  o.series.forEach(s=>{if(o.bars){const w=Math.max(1,(W-L-R)/N-2);s.data.forEach((v,i)=>v!=null&&el('rect',{x:x(i)-w/2,width:w,y:y(v),height:y(0)-y(v),fill:s.color,rx:Math.min(1,w/2)},svg))}
+   else{let pen=false,d='';s.data.forEach((v,i)=>{if(v==null){pen=false;return}d+=(pen?'L':'M')+x(i).toFixed(1)+' '+y(v).toFixed(1);pen=true});el('path',{d,fill:'none',stroke:s.color,'stroke-width':2,'stroke-linejoin':'round','stroke-linecap':'round'},svg)}});
+  let px=-99,row=0;(o.marks||[]).forEach(m=>{const X=x(m.i),Y=y(o.series[0].data[m.i]);row=X-px<18?(row+1)%3:0;px=X;el('line',{x1:X,x2:X,y1:44-row*13,y2:Y,stroke:'var(--axis)'},svg);el('circle',{cx:X,cy:Y,r:5,fill:o.series[0].color,stroke:'var(--surface)','stroke-width':2},svg);el('text',{x:X,y:40-row*13,'text-anchor':'middle',style:'fill:var(--ink);font-weight:600'},svg,m.n)});
+  const h=el('line',{y1:T,y2:H-B,stroke:'var(--axis)',visibility:'hidden'},svg);
+  draw=i=>{cur=Math.max(0,Math.min(N-1,i));h.setAttribute('x1',x(cur));h.setAttribute('x2',x(cur));h.setAttribute('visibility','visible');tip.replaceChildren();ht('div','',tip,fd(D.dates[cur]));
+   o.series.forEach(s=>{const r=ht('div','',tip),k=ht('span','key',r);k.style.background=s.color;ht('b','',r,nf(s.data[cur],o.d));r.append(s.name)});
+   const l=svg.getBoundingClientRect().left-f.getBoundingClientRect().left+x(cur),w=tip.offsetWidth;tip.style.left=(l+12+w>f.clientWidth?Math.max(0,l-w-12):l+12)+'px';tip.style.visibility='visible'};
+  svg.onpointermove=e=>{const r=svg.getBoundingClientRect();draw(Math.floor((e.clientX-r.left-L)/(W-L-R)*N))};
+  svg.onpointerleave=svg.onblur=()=>{h.setAttribute('visibility','hidden');tip.style.visibility='hidden'};
+ }
+ svg.onfocus=()=>draw(cur);svg.onkeydown=e=>{const s={ArrowLeft:-1,ArrowRight:1}[e.key];if(s){e.preventDefault();draw(cur+s)}};
+ render();new ResizeObserver(render).observe(f);
+}
+const s=(name,data,k)=>({name,data,color:`var(--s${k})`}),B=D.labels;
+chart({title:'Prezzo di chiusura e medie mobili',sub:'Dollari; i numeri indicano le giornate estreme',h:340,d:2,marks:D.marks,series:[s('Chiusura',D.close,1),s('Media 20 sedute',D.sma20,2),s('Media 50 sedute',D.sma50,3)]});
+chart({title:'Confronto con mercato e settore',sub:'Prima seduta del periodo = 100',h:280,d:1,series:[s(B.stock,D.bStock,1),s(B.market,D.bMarket,2),s(B.sector,D.bSector,3)]});
+if(D.volume.some(v=>v))chart({title:'Volume scambiato',sub:'Milioni di azioni',h:180,d:1,min:0,bars:true,series:[s('Volume (mln)',D.volume.map(v=>v==null?null:v/1e6),1)]});
+chart({title:'RSI a 14 sedute',sub:'Linee tratteggiate: ipervenduto 30, ipercomprato 70',h:180,d:0,min:0,max:100,ticks:[0,30,70,100],refs:[30,70],series:[s('RSI',D.rsi,1)]});
+</script></body></html>

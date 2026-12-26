@@ -1,0 +1,176 @@
+{
+  "name": "Palo Alto Networks",
+  "sector": {
+    "symbol": "CIBR",
+    "label": "Cybersecurity (ETF CIBR)"
+  },
+  "queries": {
+    "company": "\"Palo Alto Networks\" stock",
+    "sector": "cybersecurity stocks",
+    "market": "Nasdaq Composite closes stock market"
+  },
+  "news": [
+    {
+      "date": "2026-07-16",
+      "after_close": false,
+      "category": "company",
+      "title": "Capital One Just Upgraded Palo Alto Networks Stock. Here's Why.",
+      "source": "Yahoo Finance",
+      "url": "https://finance.yahoo.com/markets/stocks/articles/capital-one-just-upgraded-palo-153139022.html",
+      "summary": "Giudizio alzato a Overweight con obiettivo a 421 dollari."
+    },
+    {
+      "date": "2026-08-18",
+      "after_close": false,
+      "category": "market",
+      "title": "Dow, S&P 500, Nasdaq fall as chip stocks sell off, bond yields rattle markets",
+      "source": "Yahoo Finance",
+      "url": "https://finance.yahoo.com/markets/live/stock-market-today-tuesday-august-18-dow-sp-500-nasdaq-080822735.html",
+      "summary": "Vendite sui semiconduttori e tensione sui rendimenti obbligazionari."
+    },
+    {
+      "date": "2026-08-27",
+      "after_close": false,
+      "category": "company",
+      "title": "Why Palo Alto Networks Stock Just Popped",
+      "source": "The Motley Fool",
+      "url": "https://www.fool.com/investing/2026/08/27/why-palo-alto-networks-stock-just-popped/",
+      "summary": "Indiscrezioni, non confermate, su nuovi obiettivi di acquisizione dell'azienda."
+    },
+    {
+      "date": "2026-09-01",
+      "after_close": true,
+      "category": "company",
+      "title": "Palo Alto Networks Reports Fiscal Fourth Quarter and Fiscal Year 2026 Financial Results",
+      "source": "Palo Alto Networks",
+      "url": "https://investors.paloaltonetworks.com/news-releases/news-release-details/palo-alto-networks-reports-fiscal-fourth-quarter-and-fiscal-10/",
+      "summary": "Ricavi a 3,41 miliardi (+34%), utile per azione non-GAAP di 1,02 dollari. Previsione di ricavi per l'esercizio 2027: 14,1-14,2 miliardi."
+    },
+    {
+      "date": "2026-09-14",
+      "after_close": false,
+      "category": "sector",
+      "title": "Cybersecurity Stocks Surge as AI Safety Warnings Spark Security Bid: CrowdStrike and Zscaler Jump 12%, Palo Alto Rallies 11%",
+      "source": "24/7 Wall St.",
+      "url": "https://247wallst.com/investing/2026/09/14/cybersecurity-stocks-surge-as-ai-safety-warnings-spark-security-bid-crowdstrike-and-zscaler-jump-12-palo-alto-rallies-11/",
+      "summary": "Gli avvertimenti dei CEO di Anthropic e OpenAI sui rischi dell'AI spingono i titoli della sicurezza."
+    },
+    {
+      "date": "2026-09-16",
+      "after_close": false,
+      "category": "market",
+      "title": "Dow sinks 600 points, S&P 500 and Nasdaq fall as Fed hikes rates, bond yields rise",
+      "source": "Yahoo Finance",
+      "url": "https://finance.yahoo.com/markets/live/stock-market-today-wednesday-september-16-dow-sp-500-nasdaq-fed-meeting-decision-080356525.html",
+      "summary": "La Fed alza i tassi di 25 punti base, al 3,75-4%: primo rialzo dal 2023."
+    },
+    {
+      "date": "2026-10-06",
+      "after_close": false,
+      "category": "company",
+      "title": "Palo Alto Networks at $419.91, Up 3.23%, on Tuesday's Record Tape",
+      "source": "FinanceFeeds",
+      "url": "https://financefeeds.com/palo-alto-networks-panw-stock-419-91-up-3-23/",
+      "summary": "Il titolo sale in una seduta di massimi per il mercato."
+    },
+    {
+      "date": "2026-10-16",
+      "after_close": false,
+      "category": "company",
+      "title": "Palo Alto Networks drops on zero-day security flaw concerns",
+      "source": "StreetInsider",
+      "url": "https://www.streetinsider.com/Investing/Palo+Alto+Networks+drops+on+zero-day+security+flaw+concerns/27196703.html",
+      "summary": "Falla di PAN-OS già sfruttata (CVE-2026-0322). Altre fonti citano i timori sul finanziamento dell'AI e la possibile concorrenza di OpenAI."
+    },
+    {
+      "date": "2026-10-23",
+      "after_close": false,
+      "category": "company",
+      "title": "Palo Alto Networks (PANW) Shares Surge Over 7% Amid AI Cybersecurity Optimism",
+      "source": "GuruFocus",
+      "url": "https://www.gurufocus.com/news/9140540/palo-alto-networks-panw-shares-surge-over-7-amid-ai-cybersecurity-optimism",
+      "summary": "Rialzo attribuito all'interesse per i prodotti di sicurezza basati sull'AI."
+    },
+    {
+      "date": "2026-11-05",
+      "after_close": false,
+      "category": "market",
+      "title": "Nasdaq plunges into correction territory as midterm results raise fresh questions about AI boom",
+      "source": "CNN / KVIA",
+      "url": "https://kvia.com/news/business-technology/cnn-business-consumer/2026/11/05/nasdaq-plunges-into-correction-territory-as-midterm-results-raise-fresh-questions-about-ai-boom/",
+      "summary": "Dopo le elezioni di metà mandato si temono regole più severe sull'AI e un rallentamento dei data center. Nasdaq −5,5%."
+    },
+    {
+      "date": "2026-11-18",
+      "after_close": true,
+      "category": "company",
+      "title": "Palo Alto inks $4.5 billion deal for AI startup Applied Compute, shares pop 7% on earnings",
+      "source": "CNBC",
+      "url": "https://www.cnbc.com/2026/11/18/palo-alto-networks-panw-q1-2027-earnings-.html",
+      "summary": "Primo trimestre fiscale 2027: ricavi a 3,44 miliardi (+39%), previsione annuale alzata a 14,52-14,57 miliardi. Acquisizione in azioni da 4,5 miliardi."
+    },
+    {
+      "date": "2026-11-20",
+      "after_close": false,
+      "category": "market",
+      "title": "Dow and S&P 500 enter correction, Nasdaq sinks 5% to erase 2026 gains as AI trade melts down",
+      "source": "Yahoo Finance",
+      "url": "https://finance.yahoo.com/markets/live/stock-market-today-friday-november-19-dow-sp-500-nasdaq-anthropic-nvidia-141644188.html",
+      "summary": "Vendite su AI e semiconduttori per i dubbi sul ritorno degli investimenti."
+    },
+    {
+      "date": "2026-11-23",
+      "after_close": false,
+      "category": "sector",
+      "title": "CrowdStrike agrees to buy Zscaler for $43.9 billion in network security expansion",
+      "source": "CyberScoop",
+      "url": "https://cyberscoop.com/crowdstrike-to-acquire-zscaler/",
+      "summary": "Due concorrenti diretti annunciano una fusione interamente in azioni."
+    },
+    {
+      "date": "2026-12-01",
+      "after_close": false,
+      "category": "company",
+      "title": "Palo Alto Networks Falls 3% as Michael Burry Plans to Bet Against It",
+      "source": "24/7 Wall St.",
+      "url": "https://247wallst.com/investing/2026/12/01/palo-alto-networks-and-crowdstrike-fall-3-as-michael-burry-plans-to-bet-against-them-zscaler-also-declines-3/",
+      "summary": "Burry giudica eccessive le valutazioni di Palo Alto e CrowdStrike."
+    },
+    {
+      "date": "2026-12-03",
+      "after_close": false,
+      "category": "sector",
+      "title": "Palo Alto Jumps 14% to a Record $461.91 as the NSA's Encryption Warning Lifts Cybersecurity",
+      "source": "TradingKey",
+      "url": "https://www.tradingkey.com/analysis/stocks/us-stocks/262334626-palo-alto-jumps-14-percent-record-461-91-nsa-encryption-warning-december-4-2026-tradingkey",
+      "summary": "La NSA sollecita il passaggio alla crittografia post-quantistica: sale l'intero settore."
+    },
+    {
+      "date": "2026-12-09",
+      "after_close": false,
+      "category": "market",
+      "title": "Fed interest rate decision December 2026: Live updates",
+      "source": "CNBC",
+      "url": "https://www.cnbc.com/2026/12/09/fed-rate-decision-december-2026-live-updates.html",
+      "summary": "Secondo rialzo dell'anno, al 4-4,25%. Il Nasdaq recupera nel finale e chiude quasi invariato."
+    },
+    {
+      "date": "2026-12-18",
+      "after_close": false,
+      "category": "company",
+      "title": "Palo Alto Networks (NASDAQ:PANW) Shares Up 4.6% Following Analyst Upgrade",
+      "source": "MarketBeat",
+      "url": "https://www.marketbeat.com/instant-alerts/price-palo-alto-networks-nasdaq-panw-shares-up-46-following-analyst-upgrade-2026-12-18/",
+      "summary": "Seduta di forti rialzi per tutta la cybersecurity."
+    },
+    {
+      "date": "2026-12-24",
+      "after_close": false,
+      "category": "company",
+      "title": "Palo Alto Stock Closes Above $500 for the First Time, Up 172% in 2026. Buy or Sell?",
+      "source": "24/7 Wall St.",
+      "url": "https://247wallst.com/investing/2026/12/25/palo-alto-stock-closes-above-500-for-the-first-time-up-172-in-2026-buy-or-sell/",
+      "summary": "Chiusura record a 500,95 dollari."
+    }
+  ]
+}
