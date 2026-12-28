@@ -10,6 +10,7 @@ import pandas as pd
 from .news import CATEGORIES
 
 TEMPLATE = Path(__file__).with_name("template.html")
+DAYS = ["lunedì", "martedì", "mercoledì", "giovedì", "venerdì"]
 MONTHS = "gen feb mar apr mag giu lug ago set ott nov dic".split()
 
 
@@ -22,7 +23,8 @@ def num(x: float, d: int = 2) -> str:
 def pct(x: float, d: int = 1, sign: bool = True) -> str:
     if pd.isna(x):
         return "n.d."
-    return ("+" if sign and x > 0 else "") + num(100 * x, d) + "%"
+    x = round(100 * x, d) + 0.0  # + 0.0 elimina lo zero negativo
+    return ("+" if sign and x > 0 else "") + num(x, d) + "%"
 
 
 def day(d) -> str:
@@ -95,6 +97,46 @@ def event_block(events: list[dict]) -> str:
     return "".join(out) or "<p>Nessuna giornata supera la soglia.</p>"
 
 
+def pattern_block(ticker: str, p: dict) -> str:
+    name, now = DAYS[p["best"]], p["now"][p["best"]]
+    rows = [[DAYS[i].capitalize(), str(a["n"]), pct(a["mean"], 2), pct(a["median"], 2), pct(a["up"], 0, False),
+             pct(a["compound"]), pct(b["mean"], 2), pct(b["up"], 0, False)]
+            for i, (a, b) in enumerate(zip(p["now"], p["past"]))]
+    luck = ("un risultato difficile da attribuire al caso" if p["p_family"] < .05 else
+            "quindi sui soli dati del periodo può essere un caso")
+    out = [
+        f"<h3>Il giorno più anomalo è il {name}</h3>",
+        f"<p>Il {name} {escape(ticker)} ha reso in media {pct(now['mean'], 2)} e ha chiuso in rialzo nel "
+        f"{pct(now['up'], 0, False)} dei casi ({now['n']} sedute). Componendo i rendimenti di quei soli giorni si ottiene "
+        f"{pct(now['compound'])}; tutti gli altri insieme danno {pct(p['others'])}. Senza i tre {name} più estremi "
+        f"la media scende a {pct(p['without_top3'], 2)}. In media {pct(p['gap'], 2)} arriva già all'apertura e "
+        f"{pct(p['session'], 2)} durante la seduta.</p>",
+        table(["Giorno", "Sedute", "Media", "Mediana", "In rialzo", "Composto", "Media prima", "In rialzo prima"], rows),
+        f"<p><small>«Prima» indica le sedute dal {day(p['past_start'])} all'inizio del periodo.</small></p>",
+        f"<p><b>Quanto è solido.</b> Rimescolando a caso i rendimenti, uno scarto così forte in uno qualsiasi dei "
+        f"{p['tests']} test provati compare nel {pct(p['p_family'], 0, False)} delle simulazioni: {luck}.",
+    ]
+    if sum(b["n"] for b in p["past"]) >= 250:
+        same = [y for y, d in p["past_years"].items() if d * (now["mean"] - p["now_mean"]) > 0]
+        out.append(f" Negli anni precedenti lo stesso scarto ha statistica t {num(p['past_t'], 1)} (di solito serve "
+                   f"almeno 2) e ha lo stesso segno in {len(same)} anni solari su {len(p['past_years'])}, "
+                   "contando anche quelli parziali.")
+    out.append("</p><h3>Oscillazioni ampie</h3>")
+    moves = [[f"{day(a[0])} – {day(b[0])}", num(a[1]), num(b[1]), pct(b[1] / a[1] - 1)]
+             for a, b in zip(p["swings"], p["swings"][1:])]
+    if moves:
+        out.append(f"<p>Movimenti di almeno il 15% tra un punto di svolta e l'altro, l'ultimo ancora aperto.</p>"
+                   + table(["Periodo", "Da ($)", "A ($)", "Variazione"], moves) +
+                   f"<p>Con gli stessi rendimenti in ordine casuale, almeno altrettante svolte compaiono nel "
+                   f"{pct(p['p_swings'], 0, False)} dei casi.</p>")
+    else:
+        out.append("<p>Nessun movimento di almeno il 15%.</p>")
+    memory = "" if p["lag_z"] < 2.9 else f" L'eccezione è il ritardo di {p['max_lag']} sedute."
+    out.append("<h3>Inerzia e cicli brevi</h3><p>Per ritardi da 1 a 10 sedute, il rendimento di un giorno "
+               f"{'non aiuta' if not memory else 'in genere non aiuta'} a prevedere quelli successivi.{memory}</p>")
+    return "".join(out)
+
+
 def news_block(items: list[dict]) -> str:
     parts = []
     for key, label in CATEGORIES.items():
@@ -115,7 +157,7 @@ def news_block(items: list[dict]) -> str:
     return "".join(parts)
 
 
-def render(ticker, cfg, win, stats, events, items, sources, failures, threshold) -> str:
+def render(ticker, cfg, win, stats, found, events, items, sources, failures, threshold) -> str:
     def col(name, base=False):
         s = win[name] / win[name].iloc[0] * 100 if base else win[name]
         return [None if pd.isna(v) else round(float(v), 3) for v in s]
@@ -138,6 +180,7 @@ def render(ticker, cfg, win, stats, events, items, sources, failures, threshold)
         "TITLE": f"{escape(cfg['name'])} ({escape(ticker)})",
         "SUB": f"{day(stats['first_date'])} – {day(stats['last_date'])}, {stats['sessions']} sedute",
         "OVERVIEW": overview(ticker, cfg, stats), "TILES": tiles(stats), "EVENTS": event_block(events),
+        "PATTERNS": pattern_block(ticker, found),
         "NEWS": news_block(items), "THRESHOLD": num(threshold, 1), "SOURCES": src + "." + note,
         "TABLE": table(["Data", "Chiusura ($)", "Var.", "Volume (mln)", "SMA20", "SMA50", "RSI", "Nasdaq (base 100)",
                         "Settore (base 100)"], rows),

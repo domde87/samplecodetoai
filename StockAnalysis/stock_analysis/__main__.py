@@ -9,9 +9,10 @@ from pathlib import Path
 
 import pandas as pd
 
-from . import analysis, news, prices, report
+from . import analysis, news, patterns, prices, report
 
 ROOT = Path(__file__).resolve().parent.parent
+HISTORY_YEARS = 5  # solo per il titolo: controprova dei pattern
 WARMUP_DAYS = 100  # storico extra perché SMA50 e RSI siano validi dal primo giorno
 
 
@@ -47,7 +48,9 @@ def main(argv: list[str] | None = None) -> int:
     try:
         for label, symbol in ((ticker, ticker), (cfg["market"]["label"], cfg["market"]["symbol"]),
                               (cfg["sector"]["label"], cfg["sector"]["symbol"])):
-            df, sources[label] = prices.fetch(symbol, start - timedelta(days=WARMUP_DAYS), a.end)
+            since = (pd.Timestamp(start) - pd.DateOffset(years=HISTORY_YEARS)).date() if not series \
+                else start - timedelta(days=WARMUP_DAYS)
+            df, sources[label] = prices.fetch(symbol, since, a.end)
             print(f"{label}: {len(df)} sedute da {sources[label]}")
             series.append(df)
     except prices.PriceError as exc:
@@ -67,13 +70,14 @@ def main(argv: list[str] | None = None) -> int:
     print(f"News: {len(items)} ({len(curated)} curate, richieste fallite: {failures})")
 
     stats = analysis.summary(win)
+    found = patterns.analyse(series[0], win.index[0])
     events = analysis.find_events(win, items, [cfg["name"], ticker], a.threshold)
     out = a.out / ticker
     out.mkdir(parents=True, exist_ok=True)
     win.round(6).to_csv(out / "prices.csv")
     (out / "news.json").write_text(json.dumps(items, ensure_ascii=False, indent=1), "utf-8")
     (out / "report.html").write_text(
-        report.render(ticker, cfg, win, stats, events, items, sources, failures, a.threshold), "utf-8")
+        report.render(ticker, cfg, win, stats, found, events, items, sources, failures, a.threshold), "utf-8")
     print(f"Report: {out / 'report.html'}")
     return 0
 

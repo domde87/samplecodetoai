@@ -41,6 +41,9 @@ migliori crea `config/<TICKER>.json` sul modello di `config/PANW.json`:
   (mediana e MAD) oltre la soglia.
 - Ogni seduta estrema è attribuita al livello più ampio che la spiega: mercato, settore o titolo.
 
+- I pattern (giorno della settimana, memoria dei rendimenti, oscillazioni) sono confrontati con 5.000
+  rimescolamenti casuali e con i 5 anni precedenti.
+
 ## Limiti
 
 - News e movimento nello stesso giorno non dimostrano un rapporto di causa.

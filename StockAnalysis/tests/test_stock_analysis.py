@@ -7,7 +7,7 @@ import pytest
 import requests
 
 from stock_analysis import __main__ as cli
-from stock_analysis import analysis, news, prices, report
+from stock_analysis import analysis, news, patterns, prices, report
 
 
 def ohlc(close, index):
@@ -106,6 +106,30 @@ def test_cli_fails_without_prices(monkeypatch, tmp_path, capsys):
     monkeypatch.setattr(prices.requests, "get", down)
     assert cli.main(["PANW", "--out", str(tmp_path)]) == 1
     assert not list(tmp_path.iterdir()) and "Stooq" in capsys.readouterr().err
+
+
+def test_swings_find_turning_points():
+    close = pd.Series([100., 90, 120, 118, 95, 99, 130])
+    assert [v for _, v in patterns.swings(close)] == [90, 120, 95, 130]
+    assert patterns.swings(pd.Series([100., 101, 102])) == []
+
+
+def weekday_series(seed, bonus):
+    idx = pd.bdate_range("2025-06-01", "2026-12-24")
+    noise = np.random.default_rng(seed).normal(0, .01, len(idx))
+    return ohlc(100 * np.cumprod(1 + noise + bonus * (idx.dayofweek == 2)), idx)
+
+
+def test_real_weekday_pattern_is_detected():
+    p = patterns.analyse(weekday_series(0, .03), pd.Timestamp("2026-06-24"), trials=200)
+    assert p["best"] == 2 and p["p_family"] < .05 and p["past_t"] > 5
+
+
+def test_random_series_rarely_raise_false_alarms():
+    """Una singola serie casuale può sembrare significativa: conta la frequenza."""
+    alarms = [patterns.analyse(weekday_series(s, 0), pd.Timestamp("2026-06-24"), trials=100)["p_family"] < .05
+              for s in range(60)]
+    assert np.mean(alarms) <= .10
 
 
 def test_italian_numbers():
