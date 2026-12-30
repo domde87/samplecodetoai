@@ -23,6 +23,20 @@ di CSIRT Italia, `https://www.csirt.gov.it/feed-misp/`.
   storico cresce da quando lo si avvia. Gli eventi ritirati vengono rimossi.
 - Gli IOC allegati in CSV ai vecchi avvisi del portale ACN non sono inclusi.
 
+## Errore CERTIFICATE_VERIFY_FAILED
+
+Python non riconosce la CA del certificato ricevuto. La causa tipica è un firewall o
+proxy aziendale che ispeziona il traffico TLS. Il tool usa già l'archivio certificati
+di Windows e macOS quando può; se non basta:
+
+```bash
+python3 -m pip install truststore                  # usa i certificati del sistema
+python3 csirt_ioc.py --ca-file azienda.pem serve   # oppure indica la CA aziendale (PEM)
+```
+
+Su macOS, con Python scaricato da python.org, eseguire anche
+`Install Certificates.command` nella cartella di Python in Applicazioni.
+
 ## Configurare il firewall
 
 Il firewall deve raggiungere il server, quindi va messo in ascolto sulla rete,

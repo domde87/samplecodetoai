@@ -27,6 +27,7 @@ from datetime import date, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qsl, quote, unquote, urlsplit
+from urllib.error import URLError
 from urllib.request import Request, urlopen
 
 BASE = Path(__file__).resolve().parent
@@ -141,13 +142,48 @@ def set_meta(db, key, value):
     db.execute("INSERT OR REPLACE INTO meta VALUES(?,?)", (key, value))
 
 
+CA_HELP = """certificato del feed non verificabile.
+  - Se la rete ispeziona il traffico TLS (firewall o proxy aziendale), indicare la CA
+    aziendale in formato PEM: --ca-file azienda.pem prima del comando (sync, serve)
+  - Altrimenti: python3 -m pip install truststore
+  - Su macOS con Python di python.org: eseguire Install Certificates.command"""
+
+
+def tls_context(ca_file=None):
+    """Contesto TLS che usa l'archivio certificati del sistema operativo, se possibile.
+
+    truststore delega la verifica a Windows/macOS, dove di solito è già installata
+    la CA aziendale; pip ne include una copia. La verifica non viene mai disattivata.
+    """
+    if ca_file:
+        ctx = ssl.create_default_context()
+        ctx.load_verify_locations(ca_file)  # si aggiunge alle CA predefinite
+        return ctx
+    try:
+        try:
+            import truststore
+        except ImportError:
+            from pip._vendor import truststore
+        return truststore.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    except Exception:  # assente o non supportato da questa versione di Python
+        return ssl.create_default_context()
+
+
+TLS = {"ca_file": None}
+
+
 def read_source(source, name):
     """Legge un file JSON del feed da URL http(s) o da una cartella locale."""
     if source.startswith(("http://", "https://")):
         req = Request(source.rstrip("/") + "/" + name,
                       headers={"User-Agent": "csirt-ioc-viewer/1.0"})
-        with urlopen(req, timeout=60) as r:
-            data = r.read(MAX_BYTES + 1)
+        try:
+            with urlopen(req, timeout=60, context=tls_context(TLS["ca_file"])) as r:
+                data = r.read(MAX_BYTES + 1)
+        except URLError as e:
+            if isinstance(e.reason, ssl.SSLCertVerificationError):
+                raise RuntimeError(f"{CA_HELP}\n  Dettaglio: {e.reason}") from e
+            raise
         if len(data) > MAX_BYTES:
             raise ValueError(f"{name}: file troppo grande")
     else:
@@ -545,6 +581,7 @@ def main(argv=None):
     p.add_argument("--source", default=DEFAULT_SOURCE,
                    help="URL del feed MISP o cartella locale (default: %(default)s)")
     p.add_argument("--allowlist", default=str(BASE / "allowlist.txt"))
+    p.add_argument("--ca-file", help="CA aggiuntiva (PEM) per scaricare il feed, es. quella aziendale")
     sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("sync", help="scarica o aggiorna gli IOC")
     s = sub.add_parser("serve", help="avvia interfaccia web ed EDL")
@@ -563,6 +600,12 @@ def main(argv=None):
     e.add_argument("--all", action="store_true", help="includi IOC senza flag to_ids")
     e.add_argument("--domains", action="store_true", help="aggiungi i domini alla lista URL")
     a = p.parse_args(argv)
+    if a.ca_file:
+        try:
+            tls_context(a.ca_file)
+        except OSError as err:  # include ssl.SSLError
+            p.error(f"--ca-file {a.ca_file}: {err}")
+    TLS["ca_file"] = a.ca_file
 
     if a.cmd == "serve":
         a.auth = os.environ.get("CSIRT_IOC_AUTH")  # utente:password

@@ -9,6 +9,7 @@ from contextlib import closing
 from datetime import date
 from http.server import ThreadingHTTPServer
 from pathlib import Path
+from unittest import mock
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
@@ -135,6 +136,19 @@ class Formats(unittest.TestCase):
         for v in ("http://a.it/*", "http://10.0.0.1/x", "http://a.it/" + "x" * 300,
                   "http://a.it:bad/", "/solo/path"):
             self.assertIsNone(m.edl_url(v), v)
+
+
+class Tls(unittest.TestCase):
+    def test_untrusted_certificate_is_refused_with_help(self):
+        err = m.URLError(m.ssl.SSLCertVerificationError(1, "unable to get local issuer"))
+        with mock.patch.object(m, "urlopen", side_effect=err):
+            with self.assertRaisesRegex(RuntimeError, "--ca-file"):
+                m.read_source("https://x.invalid/", "manifest.json")
+
+    def test_verification_always_on(self):
+        ctx = m.tls_context()
+        self.assertEqual(ctx.verify_mode, m.ssl.CERT_REQUIRED)
+        self.assertTrue(ctx.check_hostname)
 
 
 class Http(Base):
