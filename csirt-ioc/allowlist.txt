@@ -1,0 +1,5 @@
+# Voci da NON inserire mai nelle EDL: un IP, CIDR o dominio per riga.
+# Un dominio copre anche i suoi sottodomini. Riletto a ogni richiesta.
+# Esempi:
+# 198.51.100.0/24
+# azienda.example

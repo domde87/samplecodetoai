@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>IOC CSIRT Italia</title>
+<link rel="icon" href="data:,">
+<style>
+:root{color-scheme:light dark;--bg:#f5f7f9;--card:#fff;--fg:#17242f;--dim:#5a6b79;--line:#d8dfe5;--acc:#0b5cad;--on:#fff;--bad:#b3261e}
+@media(prefers-color-scheme:dark){:root{--bg:#10171d;--card:#18222b;--fg:#e4ebf0;--dim:#9badbb;--line:#2d3b47;--acc:#7db8f2;--on:#10171d;--bad:#ff9a91}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,sans-serif}
+main,header{max-width:1280px;margin:auto;padding:16px 20px}
+header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+h1{font-size:22px;margin:0}h2{font-size:17px;margin:0 0 4px}
+#status{color:var(--dim);font-size:13px}.err{color:var(--bad)!important}
+section{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:16px;margin-bottom:20px}
+form{display:flex;flex-wrap:wrap;gap:12px;align-items:end;margin:12px 0}
+label{font-size:13px;color:var(--dim);display:grid;gap:3px}
+label.chk{display:flex;align-items:center;gap:6px;height:36px;color:var(--fg)}
+input:not([type=checkbox]),select{height:36px;padding:0 9px;font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:5px;max-width:100%}
+.grow{flex:1 1 240px}.grow input{width:100%}
+button,.btn{height:36px;padding:0 14px;font:inherit;border:1px solid var(--acc);border-radius:5px;background:none;color:var(--acc);cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;white-space:nowrap}
+button.main{background:var(--acc);color:var(--on)}button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;min-width:760px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th button{border:0;padding:0;height:auto;font-weight:600;color:var(--fg)}
+td:first-child{font-family:ui-monospace,monospace;font-size:13px;word-break:break-all;width:42%}
+td:nth-child(3){white-space:nowrap;font-variant-numeric:tabular-nums}
+.note{display:block;font:12px system-ui,sans-serif;color:var(--dim)}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-top:12px}
+.bar div{display:flex;gap:8px;align-items:center}
+pre{background:var(--bg);border:1px solid var(--line);border-radius:5px;padding:10px;overflow:auto;max-height:220px;font-size:13px;margin:6px 0 12px}
+.dim{color:var(--dim);margin:0;font-size:14px}
+</style>
+</head>
+<body>
+<header>
+  <div><h1>IOC CSIRT Italia</h1><div id="status" role="status">Caricamento…</div></div>
+  <button id="sync">Aggiorna dal feed</button>
+</header>
+<main>
+<section>
+  <h2>Indicatori</h2>
+  <form id="f">
+    <label class="grow">Cerca <input name="q" type="search" placeholder="IOC, nome allerta, nota"></label>
+    <label>Tipologia <select name="type"><option value="">Tutte</option></select></label>
+    <label>Dal <input name="from" type="date"></label>
+    <label>Al <input name="to" type="date"></label>
+    <a class="btn" id="csv">Esporta CSV</a>
+  </form>
+  <div class="scroll"><table>
+    <thead><tr>
+      <th><button data-s="value">IOC</button></th><th><button data-s="type">Tipologia</button></th>
+      <th><button data-s="date">Data</button></th><th><button data-s="event">Nome allerta</button></th>
+    </tr></thead><tbody id="rows"></tbody></table></div>
+  <div class="bar"><span id="total" class="dim"></span>
+    <div><button id="prev">Precedente</button><span id="page"></span><button id="next">Successiva</button></div></div>
+</section>
+<section>
+  <h2>Crea EDL per Palo Alto</h2>
+  <p class="dim">Il firewall legge l'indirizzo generato e aggiorna la lista da solo. Gli hash non sono supportati dalle EDL.</p>
+  <form id="e">
+    <label>Tipo <select name="kind"><option value="ip">IP</option><option value="domain">Domini</option><option value="url">URL</option></select></label>
+    <label>Periodo di aggiornamento <select name="days"><option value="">Tutto l'archivio</option><option value="30">Ultimi 30 giorni</option><option value="90" selected>Ultimi 90 giorni</option><option value="180">Ultimi 180 giorni</option><option value="365">Ultimo anno</option></select></label>
+    <label>Voci massime <input name="max" type="number" min="1" placeholder="Nessun limite"></label>
+    <label class="grow">Contiene <input name="q" placeholder="Facoltativo"></label>
+    <label class="grow">Escludi allerte (parole separate da virgola) <input name="exclude" placeholder="es. TOR, Proxy"></label>
+    <label class="chk"><input type="checkbox" name="all"> Anche IOC non marcati per il blocco</label>
+    <label class="chk" id="domlab" hidden><input type="checkbox" name="domains"> Aggiungi i domini</label>
+  </form>
+  <label>Indirizzo della EDL</label><pre id="url"></pre>
+  <label>Comandi PAN-OS (modalità configure)</label><pre id="cli"></pre>
+  <label id="count" role="status">Anteprima</label><pre id="prev-edl"></pre>
+  <button id="copy" class="main">Copia indirizzo</button> <button id="copycli">Copia comandi</button> <a class="btn" id="dl">Scarica .txt</a>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id),f=$("f"),e=$("e");
+let page=1,sort="date",dir="desc",seq=0,eseq=0,waiting=false;
+const LABELS={ip:"IP",domain:"Dominio",url:"URL",email:"E-mail",filename:"Nome file"};
+const label=t=>LABELS[t]||(/^(md5|sha|imphash|ssdeep|tlsh)/.test(t)?"Hash "+t.toUpperCase():t);
+const num=n=>n.toLocaleString("it-IT");
+const day=d=>/^\d{4}-\d\d-\d\d$/.test(d)?d.split("-").reverse().join("/"):d;
+async function get(u,o){const r=await fetch(u,o);if(!r.ok)throw Error((await r.text()).trim()||r.status);return r}
+function query(){const p=new URLSearchParams();for(const[k,v]of new FormData(f))if(v)p.set(k,v);p.set("sort",sort);p.set("dir",dir);return p}
+function message(t){const r=$("rows").insertRow(),c=r.insertCell();c.colSpan=4;c.textContent=t}
+async function load(){
+  const me=++seq,p=query();$("csv").href="/api/iocs.csv?"+p;p.set("page",page);
+  let d;try{d=await(await get("/api/iocs?"+p)).json()}catch(x){if(me===seq){$("rows").replaceChildren();message(x.message)}return}
+  if(me!==seq)return;
+  $("rows").replaceChildren();
+  for(const r of d.rows){
+    const tr=$("rows").insertRow(),c=tr.insertCell();c.textContent=r.value;
+    if(r.note){const n=document.createElement("span");n.className="note";n.textContent=r.note;c.append(n)}
+    tr.insertCell().textContent=label(r.type);tr.insertCell().textContent=day(r.date);tr.insertCell().textContent=r.event}
+  if(!d.rows.length)message("Nessun indicatore trovato.");
+  const pages=Math.max(1,Math.ceil(d.total/d.page_size));
+  $("total").textContent=num(d.total)+" indicatori";$("page").textContent=page+" di "+num(pages);
+  $("prev").disabled=page<=1;$("next").disabled=page>=pages;
+  for(const b of document.querySelectorAll("[data-s]")){const on=b.dataset.s===sort;
+    b.closest("th").ariaSort=on?(dir==="asc"?"ascending":"descending"):"none";
+    b.textContent=b.textContent.replace(/ [↑↓]$/,"")+(on?(dir==="asc"?" ↑":" ↓"):"")}
+}
+async function status(){
+  try{const s=await(await get("/api/status")).json(),sel=f.elements.type,old=sel.value;
+    sel.replaceChildren(new Option("Tutte",""));
+    for(const[t,n]of Object.entries(s.types))sel.add(new Option(`${label(t)} (${num(n)})`,t));
+    sel.value=s.types[old]?old:"";
+    $("status").textContent=(s.last_sync?`Aggiornato il ${new Date(s.last_sync).toLocaleString("it-IT")}, ${num(s.events)} allerte`:"Nessun dato: prima sincronizzazione in corso o da avviare")+(s.last_error?`. Ultimo errore: ${s.last_error}`:"");
+    $("status").className=s.last_error?"err":"";
+    // Prima sincronizzazione in corso sul server: si ricontrolla finché arrivano i dati.
+    if(!s.last_sync){waiting=true;setTimeout(status,3000)}else if(waiting){waiting=false;load();edl()}
+  }catch(x){$("status").textContent=x.message;$("status").className="err"}
+}
+async function edl(){
+  const me=++eseq,v=Object.fromEntries(new FormData(e)),k=v.kind;$("domlab").hidden=k!=="url";
+  let path="/edl/";
+  if(v.days)path+=`days=${v.days}/`;if(v.max)path+=`max=${encodeURIComponent(v.max)}/`;
+  if(v.q)path+=`q=${encodeURIComponent(v.q)}/`;if(v.exclude)path+=`exclude=${encodeURIComponent(v.exclude)}/`;if(v.all)path+="ids=0/";if(k==="url"&&v.domains)path+="domains=1/";
+  path+=k+".txt";
+  const url=location.origin+path,n="csirt-italia-"+k;
+  $("url").textContent=url;$("dl").href=path;$("dl").download=n+".txt";
+  $("cli").textContent=`set external-list ${n} type ${k} url "${url}"\nset external-list ${n} type ${k} recurring hourly`;
+  try{const r=await get(path),t=await r.text();if(me!==eseq)return;const c=+r.headers.get("X-EDL-Entries"),s=+r.headers.get("X-EDL-Skipped");
+    $("count").textContent=`Anteprima: ${num(c)} voci`+(s?`, ${num(s)} scartate perché non valide o in allowlist`:"");
+    $("prev-edl").textContent=t.split("\n",50).join("\n")||"(lista vuota)";
+  }catch(x){if(me===eseq){$("count").textContent="Anteprima non disponibile";$("prev-edl").textContent=x.message}}
+}
+async function copy(btn,src){const old=btn.textContent;
+  try{await navigator.clipboard.writeText($(src).textContent);btn.textContent="Copiato"}
+  catch{getSelection().selectAllChildren($(src));btn.textContent="Selezionato: premi Ctrl+C"}
+  setTimeout(()=>btn.textContent=old,2000)}
+let t1,t2;
+f.oninput=()=>{clearTimeout(t1);t1=setTimeout(()=>{page=1;load()},250)};
+e.oninput=()=>{clearTimeout(t2);t2=setTimeout(edl,250)};
+f.onsubmit=e.onsubmit=x=>x.preventDefault();
+$("prev").onclick=()=>{page--;load()};$("next").onclick=()=>{page++;load()};
+for(const b of document.querySelectorAll("[data-s]"))b.onclick=()=>{const s=b.dataset.s;dir=s===sort?(dir==="asc"?"desc":"asc"):(s==="date"?"desc":"asc");sort=s;page=1;load()};
+$("copy").onclick=()=>copy($("copy"),"url");$("copycli").onclick=()=>copy($("copycli"),"cli");
+$("sync").onclick=async()=>{const b=$("sync");b.disabled=true;b.textContent="Aggiornamento…";let err;
+  try{await get("/api/sync",{method:"POST",headers:{"X-Requested-With":"csirt-ioc"}})}catch(x){try{err=JSON.parse(x.message).error}catch{err=x.message}}
+  b.disabled=false;b.textContent="Aggiorna dal feed";await status();if(err){$("status").textContent="Aggiornamento non riuscito: "+err;$("status").className="err"}load();edl()};
+status();load();edl();
+</script>
+</body>
+</html>
