@@ -119,6 +119,75 @@ class SyncAndEdl(Base):
             self.sync()
 
 
+class Ios(Base):
+    def setUp(self):
+        super().setUp()
+        d = self.ios = self.dir / "ios"
+        d.mkdir()
+        h = "value,type,role,detection,evidence,first_seen\n"
+        self.hosts = h + ("evil.top,domain,exploit_delivery,yes,kit,2026-01-01\n"
+                          "9.9.9.9,ipv4,c2,yes,c2,\nmaybe.top,domain,unclassified,no,?,\n"
+                          "sdk.51.la,domain,legitimate_service,no,legit,\n")
+        (d / "delivery-hosts.csv").write_text(self.hosts)
+        (d / "historical-infrastructure.csv").write_text(
+            h + "old.top,domain,historical_infrastructure,no,lure,2026-02-02\n")
+        (d / "hashes.csv").write_text("sha256,role,detection,artifact,evidence\n"
+                                      + "B" * 64 + ",malicious_file,yes,a.js,x\n")
+        for n in ("confirmed", "observed", "reported", "historical"):
+            (d / f"sites-{n}.csv").write_text(
+                f"hostname,role,detection,evidence\nvittima-{n}.com,affected_site,yes,x\n"
+                "evil.top,observed_site,no,x\n")
+
+    def sync_ios(self):
+        return m.sync(self.db, str(self.ios), log=lambda *_: None, kind="ios")
+
+    def test_only_detectable_hosts_in_edl(self):
+        self.assertEqual(self.sync_ios()["iocs"], 10)
+        self.assertEqual(self.edl("domain", days="30"), ["evil.top"])
+        self.assertEqual(self.edl("ip"), ["9.9.9.9"])
+        # Vittime e servizi legittimi mai, neanche con le opzioni più permissive
+        # e neanche se la fonte li marcasse per errore come rilevabili.
+        self.assertEqual(set(self.edl("domain", ids="0")), {"evil.top", "maybe.top", "old.top"})
+        self.assertEqual(set(self.edl("url", ids="0", domains="1")),
+                         {"evil.top/", "maybe.top/", "old.top/"})
+
+    def test_sources_are_independent(self):
+        self.sync()
+        self.sync_ios()
+        self.assertEqual(self.sync()["removed"], 0)
+        self.assertEqual(self.edl("ip", source="ios"), ["9.9.9.9"])
+        self.assertEqual(self.edl("ip", source="csirt"), ["1.2.3.4", "5.6.7.8"])
+        self.assertEqual(len(self.edl("ip")), 3)
+        with self.assertRaises(ValueError):
+            self.edl("ip", source="x")
+        cfg = Namespace(db=self.db, source=str(self.dir / "manca"), ios_source=str(self.ios))
+        done, failed = m.sync_all(cfg, log=lambda *_: None)
+        self.assertEqual((list(done), list(failed)), (["ios"], ["csirt"]))
+        self.assertEqual(len(self.edl("ip")), 3)
+
+    def test_replace_and_bad_data(self):
+        self.sync_ios()
+        p = self.ios / "delivery-hosts.csv"
+        for bad in ("", "altro,formato\n1,2\n"):
+            p.write_text(bad)
+            with self.assertRaises(ValueError):
+                self.sync_ios()
+            self.assertEqual(self.edl("domain"), ["evil.top"])
+        p.write_text(self.hosts.replace("evil.top", "nuovo.top"))
+        self.sync_ios()
+        self.assertEqual(self.edl("domain"), ["nuovo.top"])
+
+    def test_old_database_is_migrated(self):
+        import sqlite3
+        with closing(sqlite3.connect(self.db)) as db:
+            db.execute("CREATE TABLE events(uuid TEXT PRIMARY KEY, name TEXT, date TEXT,"
+                       " timestamp TEXT, updated TEXT)")
+            db.execute("INSERT INTO events VALUES('x','n','2020-01-01','1','2020-01-01')")
+            db.commit()
+        with closing(m.connect(self.db)) as db:
+            self.assertEqual(db.execute("SELECT source FROM events").fetchone()[0], "csirt")
+
+
 class Formats(unittest.TestCase):
     def test_ip(self):
         for v in ("0.0.0.0/0", "127.0.0.1", "192.168.1.0/24", "224.0.0.1", "x", "::1"):
@@ -154,7 +223,7 @@ class Tls(unittest.TestCase):
 class Http(Base):
     def setUp(self):
         super().setUp()
-        cfg = Namespace(db=self.db, source=str(self.dir), allowlist=None, auth=None)
+        cfg = Namespace(db=self.db, source=str(self.dir), ios_source=None, allowlist=None, auth=None)
         handler = type("H", (m.Handler,), {"cfg": cfg, "log_message": lambda *a: None})
         self.cfg, self.srv = cfg, ThreadingHTTPServer(("127.0.0.1", 0), handler)
         threading.Thread(target=self.srv.serve_forever, daemon=True).start()

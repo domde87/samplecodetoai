@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Visualizzatore degli IOC di CSIRT Italia con generazione di EDL per Palo Alto.
+"""Visualizzatore di IOC con generazione di EDL per Palo Alto.
 
-Sorgente: feed MISP pubblico di CSIRT Italia (ACN). Solo libreria standard.
+Sorgenti: feed MISP pubblico di CSIRT Italia (ACN) e iOS Exploit Delivery Tracker
+(netsec-it, CC BY 4.0). Solo libreria standard.
 
     python3 csirt_ioc.py sync
     python3 csirt_ioc.py serve
@@ -32,6 +33,8 @@ from urllib.request import Request, urlopen
 
 BASE = Path(__file__).resolve().parent
 DEFAULT_SOURCE = "https://www.csirt.gov.it/feed-misp/"
+IOS_SOURCE = "https://raw.githubusercontent.com/netsec-it/ios-exploit-delivery-tracker/main/data/"
+SOURCES = {"csirt": "CSIRT Italia", "ios": "iOS Exploit Delivery Tracker"}
 MAX_BYTES = 100 * 1024 * 1024
 EDL_KINDS = ("ip", "domain", "url")
 PAGE_SIZE = 100
@@ -130,6 +133,12 @@ def connect(path):
         CREATE INDEX IF NOT EXISTS iocs_type ON iocs(type);
         CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT);
     """)
+    if "source" not in {r["name"] for r in db.execute("PRAGMA table_info(events)")}:
+        try:
+            db.execute("ALTER TABLE events ADD COLUMN source TEXT NOT NULL DEFAULT 'csirt'")
+        except sqlite3.OperationalError as e:  # aggiunta nel frattempo da un altro thread
+            if "duplicate column" not in str(e):
+                raise
     return db
 
 
@@ -173,7 +182,12 @@ TLS = {"ca_file": None}
 
 
 def read_source(source, name):
-    """Legge un file JSON del feed da URL http(s) o da una cartella locale."""
+    """Legge un file JSON del feed."""
+    return json.loads(read_bytes(source, name))
+
+
+def read_bytes(source, name):
+    """Legge un file da URL http(s) o da una cartella locale."""
     if source.startswith(("http://", "https://")):
         req = Request(source.rstrip("/") + "/" + name,
                       headers={"User-Agent": "csirt-ioc-viewer/1.0"})
@@ -188,31 +202,51 @@ def read_source(source, name):
             raise ValueError(f"{name}: file troppo grande")
     else:
         data = (Path(source) / name).read_bytes()
-    return json.loads(data)
+    return data
 
 
 SYNC_LOCK = threading.Lock()
 
 
-def sync(db_path, source, log=print):
-    """Aggiornamento incrementale. Ritorna il riepilogo; solleva se il manifest fallisce."""
+def meta_key(key, source):
+    return key if source == "csirt" else f"{key}_{source}"
+
+
+def sync(db_path, source, log=print, kind="csirt"):
+    """Aggiorna una sorgente. Solleva se non è leggibile, conservando i dati esistenti."""
     if not SYNC_LOCK.acquire(blocking=False):
         raise RuntimeError("sincronizzazione già in corso")
     try:
         with closing(connect(db_path)) as db:
             try:
-                result = _sync(db, source, log)
-                set_meta(db, "last_error",
+                result = {"csirt": _sync, "ios": _sync_ios}[kind](db, source, log)
+                set_meta(db, meta_key("last_sync", kind),
+                         time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
+                log(f"{SOURCES[kind]}: {result}")
+                set_meta(db, meta_key("last_error", kind),
                          f"{result['errors']} eventi non scaricati" if result["errors"] else "")
                 return result
             except Exception as e:
                 db.rollback()
-                set_meta(db, "last_error", f"{type(e).__name__}: {e}")
+                set_meta(db, meta_key("last_error", kind), f"{type(e).__name__}: {e}")
                 raise
             finally:
                 db.commit()
     finally:
         SYNC_LOCK.release()
+
+
+def sync_all(cfg, log=print):
+    """Aggiorna tutte le sorgenti: un errore su una non blocca le altre."""
+    done, failed = {}, {}
+    for kind, src in (("csirt", cfg.source), ("ios", cfg.ios_source)):
+        if not src:
+            continue
+        try:
+            done[kind] = sync(cfg.db, src, log, kind)
+        except Exception as e:
+            failed[kind] = str(e)
+    return done, failed
 
 
 def _sync(db, source, log):
@@ -225,7 +259,8 @@ def _sync(db, source, log):
               if UUID_RE.match(u)}
     if not remote:
         raise ValueError("nessun evento valido nel manifest: dati esistenti conservati")
-    local = {r["uuid"]: r["timestamp"] for r in db.execute("SELECT uuid,timestamp FROM events")}
+    local = {r["uuid"]: r["timestamp"] for r in db.execute(
+        "SELECT uuid,timestamp FROM events WHERE source='csirt'")}
     todo = [u for u, ts in remote.items() if u not in local or not ts or local[u] != ts]
     # Il feed espone solo gli eventi più recenti (200 a fine 2026). Un evento sparito
     # più vecchio della finestra è solo uscito dal feed e resta in archivio; uno che
@@ -251,7 +286,7 @@ def _sync(db, source, log):
             db.execute("DELETE FROM iocs WHERE event=?", (uuid,))
             ts = int(remote[uuid] or 0)
             updated = time.strftime("%Y-%m-%d", time.gmtime(ts)) if ts else day
-            db.execute("INSERT OR REPLACE INTO events VALUES(?,?,?,?,?)",
+            db.execute("INSERT OR REPLACE INTO events VALUES(?,?,?,?,?,'csirt')",
                        (uuid, name, day, remote[uuid], max(day, updated)))
             db.executemany("INSERT INTO iocs VALUES(?,?,?,?,?)", [(uuid, *r) for r in rows])
             if n % 100 == 0:
@@ -262,11 +297,95 @@ def _sync(db, source, log):
         db.execute("DELETE FROM events WHERE uuid=?", (u,))
     if todo and errors == len(todo):
         raise RuntimeError(f"nessuno dei {errors} eventi da aggiornare è stato scaricato")
-    set_meta(db, "last_sync", time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
-    result = {"updated": len(todo) - errors, "removed": len(gone), "errors": errors,
-              "iocs": db.execute("SELECT count(*) FROM iocs").fetchone()[0]}
-    log(f"Sincronizzazione completata: {result}")
-    return result
+    return {"updated": len(todo) - errors, "removed": len(gone), "errors": errors,
+            "iocs": count_iocs(db, "csirt")}
+
+
+def count_iocs(db, source):
+    return db.execute("SELECT count(*) FROM iocs i JOIN events e ON e.uuid=i.event"
+                      " WHERE e.source=?", (source,)).fetchone()[0]
+
+
+IOS_FILES = {  # file CSV -> colonna con il valore
+    "delivery-hosts": "value", "hashes": "sha256", "historical-infrastructure": "value",
+    "sites-confirmed": "hostname", "sites-observed": "hostname",
+    "sites-reported": "hostname", "sites-historical": "hostname",
+}
+IOS_ROLES = {
+    "exploit_delivery": "distribuzione exploit", "c2": "comando e controllo",
+    "operator_panel": "pannelli operatore", "unclassified": "ruolo non accertato",
+    "reported_indicator": "indicatori segnalati", "intermediate": "host intermedi",
+    "supporting_service": "servizi di supporto", "legitimate_service": "servizi legittimi",
+    "historical_infrastructure": "infrastruttura storica", "malicious_file": "file malevoli",
+    "operator_panel_file": "file dei pannelli operatore", "rendered_dom": "pagine salvate",
+    "affected_site": "siti colpiti confermati", "observed_site": "siti con script osservati",
+    "reported_site": "siti segnalati", "historical_site": "osservazioni storiche",
+}
+
+
+def parse_ios(files):
+    """CSV del tracker -> {(ruolo, data): {(tipologia, valore): (to_ids, nota)}}.
+
+    to_ids segue la colonna 'detection' della fonte. Siti colpiti e servizi legittimi
+    hanno una tipologia propria, così nessuna opzione può portarli in una EDL.
+    """
+    groups, hosts = {}, set()
+    for name, column in IOS_FILES.items():
+        for r in files[name]:
+            value, role = (r[column] or "").strip(), r["role"]
+            detect = r["detection"] == "yes"
+            if name == "hashes":
+                kind, value = "sha256", value.lower()
+                if not re.fullmatch("[0-9a-f]{64}", value):
+                    continue
+            elif column == "hostname":
+                kind, detect = "affected-site", False
+                if value in hosts:  # già presente come host di distribuzione
+                    continue
+            else:
+                kind = {"ipv4": "ip", "ipv6": "ip"}.get(r["type"], r["type"])
+                if kind not in EDL_KINDS:
+                    continue
+                hosts.add(value)
+                if role == "legitimate_service":
+                    kind, detect = "legitimate-service", False
+            if not value:
+                continue
+            note = "; ".join(x for x in (r.get("artifact"), r.get("organization"),
+                                         r.get("organization_or_group"), r.get("evidence")) if x)
+            rows = groups.setdefault((role, r.get("first_seen") or ""), {})
+            old = rows.get((kind, value), (False, ""))
+            rows[kind, value] = (detect or old[0], old[1] or note)
+    return groups
+
+
+def _sync_ios(db, source, log):
+    def load(name):
+        text = read_bytes(source, name + ".csv").decode("utf-8-sig")
+        rows = list(csv.DictReader(io.StringIO(text)))
+        need = {IOS_FILES[name], "role", "detection"}
+        if name in ("delivery-hosts", "historical-infrastructure"):
+            need.add("type")
+        if not rows or not need <= set(rows[0]):
+            raise ValueError(f"{name}.csv vuoto o in formato inatteso: dati esistenti conservati")
+        return name, rows
+
+    with ThreadPoolExecutor(4) as pool:
+        groups = parse_ios(dict(pool.map(load, IOS_FILES)))
+    if not any(ids for rows in groups.values() for ids, _ in rows.values()):
+        raise ValueError("nessun indicatore rilevabile: dati esistenti conservati")
+    # La fonte pubblica lo stato attuale completo: si sostituisce tutto in una transazione.
+    # Una voce ancora elencata vale come aggiornata oggi, una rimossa sparisce dalle EDL.
+    today = time.strftime("%Y-%m-%d", time.gmtime())
+    db.execute("DELETE FROM iocs WHERE event IN (SELECT uuid FROM events WHERE source='ios')")
+    db.execute("DELETE FROM events WHERE source='ios'")
+    for (role, day), rows in groups.items():
+        key = f"ios:{role}:{day}"
+        db.execute("INSERT INTO events VALUES(?,?,?,?,?,'ios')",
+                   (key, "iOS Exploit Tracker: " + IOS_ROLES.get(role, role), day, "", today))
+        db.executemany("INSERT INTO iocs VALUES(?,?,?,?,?)",
+                       [(key, k, v, int(ids), note) for (k, v), (ids, note) in rows.items()])
+    return {"errors": 0, "iocs": count_iocs(db, "ios")}
 
 
 # --------------------------------------------------------------------------
@@ -278,6 +397,11 @@ def where(f):
     if f.get("type"):
         sql.append("i.type=?")
         args.append(f["type"])
+    if f.get("source"):
+        if f["source"] not in SOURCES:
+            raise ValueError("fonte non valida: usare " + " o ".join(SOURCES))
+        sql.append("e.source=?")
+        args.append(f["source"])
     if f.get("q"):
         like = "%" + re.sub(r"([\\%_])", r"\\\1", f["q"]) + "%"
         sql.append(r"(i.value LIKE ? ESCAPE '\' OR e.name LIKE ? ESCAPE '\' OR i.note LIKE ? ESCAPE '\')")
@@ -304,7 +428,8 @@ def where(f):
 
 
 FROM = " FROM iocs i JOIN events e ON e.uuid=i.event WHERE "
-SORTS = {"value": "i.value", "type": "i.type", "date": "e.date", "event": "e.name"}
+SORTS = {"value": "i.value", "type": "i.type", "date": "e.date", "event": "e.name",
+         "source": "e.source"}
 
 
 def search(db, f, limit=None, offset=0):
@@ -312,7 +437,7 @@ def search(db, f, limit=None, offset=0):
     order = SORTS.get(f.get("sort"), "e.date")
     direction = "ASC" if f.get("dir") == "asc" else "DESC"
     return db.execute(
-        "SELECT i.value,i.type,e.date,e.name AS event,i.to_ids,i.note,e.updated" + FROM + cond
+        "SELECT i.value,i.type,e.date,e.name AS event,i.to_ids,i.note,e.updated,e.source" + FROM + cond
         + f" ORDER BY {order} {direction}, i.value LIMIT ? OFFSET ?",
         (*args, -1 if limit is None else limit, offset))
 
@@ -407,7 +532,7 @@ def build_edl(db, kind, opts, allowlist=((), ())):
     limit = int(opts.get("max") or 0)
     if limit < 0:
         raise ValueError("max non può essere negativo")
-    f = {k: opts.get(k) for k in ("q", "days", "exclude")}
+    f = {k: opts.get(k) for k in ("q", "days", "exclude", "source")}
     f["ids"] = "0" if opts.get("ids") == "0" else "1"
     types = ["url", "domain"] if kind == "url" and opts.get("domains") == "1" else [kind]
     rows = [r for t in types for r in search(db, {**f, "type": t})]
@@ -491,17 +616,19 @@ class Handler(BaseHTTPRequestHandler):
         # L'header personalizzato impedisce richieste cross-site (CSRF).
         if self.path != "/api/sync" or self.headers.get("X-Requested-With") != "csirt-ioc":
             return self.send(404, "Non trovato\n")
-        try:
-            self.json(sync(self.cfg.db, self.cfg.source))
-        except Exception as e:
-            self.json({"error": str(e)}, 502)
+        done, failed = sync_all(self.cfg)
+        if failed:
+            error = "; ".join(f"{SOURCES[k]}: {v}" for k, v in failed.items())
+            return self.json({"error": error, **done}, 502)
+        self.json(done)
 
     def status(self, db):
         self.json({
-            "last_sync": get_meta(db, "last_sync"),
-            "last_error": get_meta(db, "last_error"),
-            "source": self.cfg.source,
-            "events": db.execute("SELECT count(*) FROM events").fetchone()[0],
+            "sources": [{"id": k, "name": name, "iocs": count_iocs(db, k),
+                         "last_sync": get_meta(db, meta_key("last_sync", k)),
+                         "last_error": get_meta(db, meta_key("last_error", k))}
+                        for k, name in SOURCES.items()
+                        if k != "ios" or self.cfg.ios_source],
             "types": {r[0]: r[1] for r in db.execute(
                 "SELECT type,count(*) FROM iocs GROUP BY type ORDER BY 2 DESC")},
         })
@@ -516,7 +643,7 @@ class Handler(BaseHTTPRequestHandler):
     def export(self, db, p):
         buf = io.StringIO()
         w = csv.writer(buf)
-        w.writerow(["ioc", "tipologia", "data", "allerta", "to_ids", "note", "aggiornato"])
+        w.writerow(["ioc", "tipologia", "data", "allerta", "to_ids", "note", "aggiornato", "fonte"])
         w.writerows([csv_safe(x) for x in r] for r in search(db, p))
         self.send(200, buf.getvalue(), "text/csv; charset=utf-8",
                   Content_Disposition='attachment; filename="csirt-ioc.csv"')
@@ -533,18 +660,22 @@ class Handler(BaseHTTPRequestHandler):
             if not sep:
                 return self.send(404, "EDL inesistente\n")
             opts[k] = unquote(v)
-        unknown = set(opts) - {"days", "ids", "q", "exclude", "max", "domains"}
+        unknown = set(opts) - {"days", "ids", "q", "exclude", "max", "domains", "source"}
         if unknown:
             raise ValueError("opzioni sconosciute: " + ", ".join(sorted(unknown)))
         if not last.endswith(".txt") or last[:-4] not in EDL_KINDS:
             return self.send(404, "EDL inesistente\n")
         # Mai una lista vuota prima della prima sync: con un errore il firewall
         # conserva l'ultima copia valida.
-        if not get_meta(db, "last_sync"):
+        if not synced(db, opts.get("source")):
             return self.send(503, "Dati non ancora sincronizzati\n")
         entries, skipped = build_edl(db, last[:-4], opts, load_allowlist(self.cfg.allowlist))
         self.send(200, "".join(e + "\n" for e in entries),
                   X_EDL_Entries=str(len(entries)), X_EDL_Skipped=str(skipped))
+
+
+def synced(db, source=None):
+    return any(get_meta(db, meta_key("last_sync", s)) for s in ([source] if source else SOURCES))
 
 
 def serve(cfg):
@@ -560,10 +691,8 @@ def serve(cfg):
 
     def refresher():
         while True:
-            try:
-                sync(cfg.db, cfg.source)
-            except Exception as e:
-                print(f"Sincronizzazione fallita: {e}", file=sys.stderr)
+            for k, err in sync_all(cfg)[1].items():
+                print(f"Sincronizzazione fallita, {SOURCES[k]}: {err}", file=sys.stderr)
             time.sleep(cfg.refresh * 60)
 
     if cfg.refresh > 0:
@@ -576,10 +705,12 @@ def serve(cfg):
 
 
 def main(argv=None):
-    p = argparse.ArgumentParser(description="IOC di CSIRT Italia ed EDL per Palo Alto")
+    p = argparse.ArgumentParser(description="IOC di CSIRT Italia e iOS Exploit Tracker, EDL per Palo Alto")
     p.add_argument("--db", default=str(BASE / "iocs.db"))
     p.add_argument("--source", default=DEFAULT_SOURCE,
                    help="URL del feed MISP o cartella locale (default: %(default)s)")
+    p.add_argument("--ios-source", default=IOS_SOURCE,
+                   help="URL o cartella dei CSV di iOS Exploit Delivery Tracker, '' per disattivarlo")
     p.add_argument("--allowlist", default=str(BASE / "allowlist.txt"))
     p.add_argument("--ca-file", help="CA aggiuntiva (PEM) per scaricare il feed, es. quella aziendale")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -593,6 +724,7 @@ def main(argv=None):
     e = sub.add_parser("edl", help="scrive una EDL su file")
     e.add_argument("kind", choices=EDL_KINDS)
     e.add_argument("-o", "--output", help="file di destinazione (default: stdout)")
+    e.add_argument("--fonte", choices=SOURCES, help="solo una fonte (default: tutte)")
     e.add_argument("--days", help="solo allerte aggiornate negli ultimi N giorni")
     e.add_argument("--max", help="numero massimo di voci")
     e.add_argument("--q", help="testo da cercare")
@@ -612,12 +744,15 @@ def main(argv=None):
         return serve(a)
     try:
         if a.cmd == "sync":
-            return 1 if sync(a.db, a.source)["errors"] else 0
+            done, failed = sync_all(a)
+            for k, err in failed.items():
+                print(f"Errore, {SOURCES[k]}: {err}", file=sys.stderr)
+            return 1 if failed or any(r["errors"] for r in done.values()) else 0
         with closing(connect(a.db)) as db:
-            if not get_meta(db, "last_sync"):
+            if not synced(db, a.fonte):
                 raise RuntimeError("nessun dato: eseguire prima 'sync'")
             entries, skipped = build_edl(db, a.kind, {
-                "days": a.days, "max": a.max, "q": a.q, "exclude": a.exclude, "ids": "0" if a.all else "1",
+                "days": a.days, "max": a.max, "q": a.q, "exclude": a.exclude, "source": a.fonte, "ids": "0" if a.all else "1",
                 "domains": "1" if a.domains else "0"}, load_allowlist(a.allowlist))
         text = "".join(x + "\n" for x in entries)
         if a.output:

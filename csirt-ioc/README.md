@@ -1,6 +1,6 @@
-# IOC CSIRT Italia ed EDL per Palo Alto
+# IOC CSIRT Italia e iOS Exploit Tracker, con EDL per Palo Alto
 
-Mostra gli IOC pubblicati da CSIRT Italia (valore, tipologia, data, nome
+Mostra gli IOC pubblicati da CSIRT Italia e da iOS Exploit Delivery Tracker (valore, tipologia, data, nome
 dell'allerta) e li espone come External Dynamic List per i firewall Palo Alto.
 
 Richiede Python 3.9 o successivo, senza altre dipendenze.
@@ -9,11 +9,13 @@ Richiede Python 3.9 o successivo, senza altre dipendenze.
 python3 csirt_ioc.py serve          # http://127.0.0.1:8080
 ```
 
-All'avvio scarica il feed (circa 30 secondi la prima volta), poi lo aggiorna ogni
+All'avvio scarica i feed (circa 30 secondi la prima volta), poi li aggiorna ogni
 60 minuti (`--refresh`). Dalla pagina si cercano e filtrano gli IOC, si esportano
 in CSV e si genera l'indirizzo della EDL con i relativi comandi PAN-OS.
 
-## Sorgente e limiti
+## Sorgenti e limiti
+
+### CSIRT Italia
 
 I dati arrivano dal [feed MISP pubblico](https://www.acn.gov.it/portale/csirt-italia/misp)
 di CSIRT Italia, `https://www.csirt.gov.it/feed-misp/`.
@@ -22,6 +24,27 @@ di CSIRT Italia, `https://www.csirt.gov.it/feed-misp/`.
   settimane. Il tool conserva in `iocs.db` quelli che escono dal feed, quindi lo
   storico cresce da quando lo si avvia. Gli eventi ritirati vengono rimossi.
 - Gli IOC allegati in CSV ai vecchi avvisi del portale ACN non sono inclusi.
+
+### iOS Exploit Delivery Tracker
+
+Host, hash e siti legati ai kit di exploit iOS (Coruna, DarkSword, GhostWave), dai
+CSV di [netsec-it/ios-exploit-delivery-tracker](https://github.com/netsec-it/ios-exploit-delivery-tracker),
+licenza [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), qui rielaborati.
+
+La fonte avverte di non importare tutto in una blocklist. Il tool quindi importa
+tutto per la consultazione, ma tratta le voci in modo diverso:
+
+| Voci | Nelle EDL |
+|---|---|
+| Distribuzione exploit e C2 (`detection=yes`) | Sì |
+| Ruolo non accertato, pannelli operatore, infrastruttura storica | Solo con `ids=0` |
+| Siti colpiti (aziende vittima) e servizi legittimi | Mai |
+
+- Una voce ancora elencata dalla fonte vale come aggiornata oggi per l'opzione
+  `days`. Quando la fonte la rimuove, sparisce anche dalle EDL.
+- Molte voci non hanno una data: nella tabella compare "n.d.".
+- `relationships.csv` non è importato: sono piste che la fonte stessa segna da verificare.
+- Per disattivare questa sorgente: `--ios-source ''` prima del comando.
 
 ## Errore CERTIFICATE_VERIFY_FAILED
 
@@ -64,6 +87,7 @@ Le opzioni stanno nel percorso, in qualsiasi ordine:
 
 | Opzione | Effetto |
 |---|---|
+| `source=csirt` o `source=ios` | Una sola fonte (default: tutte) |
 | `days=N` | Solo allerte pubblicate o aggiornate negli ultimi N giorni |
 | `max=N` | Al massimo N voci, le più recenti |
 | `q=testo` | Solo IOC che contengono il testo nel valore, nome o nota |
@@ -73,9 +97,11 @@ Le opzioni stanno nel percorso, in qualsiasi ordine:
 
 Prima di mettere le liste in blocco:
 
-- **Provarle in modalità alert.** A dicembre 2026 tutti gli IP del feed vengono
+- **Provarle in modalità alert.** A dicembre 2026 tutti gli IP del feed CSIRT vengono
   dalle allerte "AI Attacks" (proxy aperti, nodi Tor, piattaforme AI): liste molto
   ampie che possono dare falsi positivi.
+- Nella Domain List lasciare disattivata l'opzione di espansione ai sottodomini: alcune
+  voci stanno su servizi condivisi (pages.dev, sslip.io, bucket cloud).
 - Confrontare il numero di voci con la capacità EDL del proprio modello.
 - Senza decrittazione TLS il firewall vede solo l'host, quindi le voci URL con un
   percorso non hanno effetto sul traffico HTTPS.

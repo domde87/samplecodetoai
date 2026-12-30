@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>IOC CSIRT Italia</title>
+<title>IOC CSIRT Italia e iOS Exploit Tracker</title>
 <link rel="icon" href="data:,">
 <style>
 :root{color-scheme:light dark;--bg:#f5f7f9;--card:#fff;--fg:#17242f;--dim:#5a6b79;--line:#d8dfe5;--acc:#0b5cad;--on:#fff;--bad:#b3261e}
@@ -38,14 +38,15 @@ pre{background:var(--bg);border:1px solid var(--line);border-radius:5px;padding:
 </head>
 <body>
 <header>
-  <div><h1>IOC CSIRT Italia</h1><div id="status" role="status">Caricamento…</div></div>
-  <button id="sync">Aggiorna dal feed</button>
+  <div><h1>IOC CSIRT Italia e iOS Exploit Tracker</h1><div id="status" role="status">Caricamento…</div></div>
+  <button id="sync">Aggiorna dai feed</button>
 </header>
 <main>
 <section>
   <h2>Indicatori</h2>
   <form id="f">
     <label class="grow">Cerca <input name="q" type="search" placeholder="IOC, nome allerta, nota"></label>
+    <label>Fonte <select name="source"><option value="">Tutte</option><option value="csirt">CSIRT Italia</option><option value="ios">iOS Exploit Tracker</option></select></label>
     <label>Tipologia <select name="type"><option value="">Tutte</option></select></label>
     <label>Dal <input name="from" type="date"></label>
     <label>Al <input name="to" type="date"></label>
@@ -54,15 +55,16 @@ pre{background:var(--bg);border:1px solid var(--line);border-radius:5px;padding:
   <div class="scroll"><table>
     <thead><tr>
       <th><button data-s="value">IOC</button></th><th><button data-s="type">Tipologia</button></th>
-      <th><button data-s="date">Data</button></th><th><button data-s="event">Nome allerta</button></th>
+      <th><button data-s="date">Data</button></th><th><button data-s="event">Nome allerta</button></th><th><button data-s="source">Fonte</button></th>
     </tr></thead><tbody id="rows"></tbody></table></div>
   <div class="bar"><span id="total" class="dim"></span>
     <div><button id="prev">Precedente</button><span id="page"></span><button id="next">Successiva</button></div></div>
 </section>
 <section>
   <h2>Crea EDL per Palo Alto</h2>
-  <p class="dim">Il firewall legge l'indirizzo generato e aggiorna la lista da solo. Gli hash non sono supportati dalle EDL.</p>
+  <p class="dim">Il firewall legge l'indirizzo generato e aggiorna la lista da solo. Gli hash non sono supportati dalle EDL. I siti colpiti e i servizi legittimi non vengono mai inclusi.</p>
   <form id="e">
+    <label>Fonte <select name="source"><option value="">Tutte</option><option value="csirt">CSIRT Italia</option><option value="ios">iOS Exploit Tracker</option></select></label>
     <label>Tipo <select name="kind"><option value="ip">IP</option><option value="domain">Domini</option><option value="url">URL</option></select></label>
     <label>Periodo di aggiornamento <select name="days"><option value="">Tutto l'archivio</option><option value="30">Ultimi 30 giorni</option><option value="90" selected>Ultimi 90 giorni</option><option value="180">Ultimi 180 giorni</option><option value="365">Ultimo anno</option></select></label>
     <label>Voci massime <input name="max" type="number" min="1" placeholder="Nessun limite"></label>
@@ -76,17 +78,19 @@ pre{background:var(--bg);border:1px solid var(--line);border-radius:5px;padding:
   <label id="count" role="status">Anteprima</label><pre id="prev-edl"></pre>
   <button id="copy" class="main">Copia indirizzo</button> <button id="copycli">Copia comandi</button> <a class="btn" id="dl">Scarica .txt</a>
 </section>
+<p class="dim">Dati: <a href="https://www.acn.gov.it/portale/csirt-italia/misp">CSIRT Italia</a> e <a href="https://github.com/netsec-it/ios-exploit-delivery-tracker">iOS Exploit Delivery Tracker</a> (CC BY 4.0, rielaborati).</p>
 </main>
 <script>
 const $=id=>document.getElementById(id),f=$("f"),e=$("e");
 let page=1,sort="date",dir="desc",seq=0,eseq=0,waiting=false;
-const LABELS={ip:"IP",domain:"Dominio",url:"URL",email:"E-mail",filename:"Nome file"};
+const LABELS={ip:"IP",domain:"Dominio",url:"URL",email:"E-mail",filename:"Nome file","affected-site":"Sito colpito (non bloccare)","legitimate-service":"Servizio legittimo (non bloccare)"};
+const SRC={csirt:"CSIRT Italia",ios:"iOS Exploit Tracker"};
 const label=t=>LABELS[t]||(/^(md5|sha|imphash|ssdeep|tlsh)/.test(t)?"Hash "+t.toUpperCase():t);
 const num=n=>n.toLocaleString("it-IT");
-const day=d=>/^\d{4}-\d\d-\d\d$/.test(d)?d.split("-").reverse().join("/"):d;
+const day=d=>/^\d{4}-\d\d-\d\d$/.test(d)?d.split("-").reverse().join("/"):d||"n.d.";
 async function get(u,o){const r=await fetch(u,o);if(!r.ok)throw Error((await r.text()).trim()||r.status);return r}
 function query(){const p=new URLSearchParams();for(const[k,v]of new FormData(f))if(v)p.set(k,v);p.set("sort",sort);p.set("dir",dir);return p}
-function message(t){const r=$("rows").insertRow(),c=r.insertCell();c.colSpan=4;c.textContent=t}
+function message(t){const r=$("rows").insertRow(),c=r.insertCell();c.colSpan=5;c.textContent=t}
 async function load(){
   const me=++seq,p=query();$("csv").href="/api/iocs.csv?"+p;p.set("page",page);
   let d;try{d=await(await get("/api/iocs?"+p)).json()}catch(x){if(me===seq){$("rows").replaceChildren();message(x.message)}return}
@@ -95,7 +99,7 @@ async function load(){
   for(const r of d.rows){
     const tr=$("rows").insertRow(),c=tr.insertCell();c.textContent=r.value;
     if(r.note){const n=document.createElement("span");n.className="note";n.textContent=r.note;c.append(n)}
-    tr.insertCell().textContent=label(r.type);tr.insertCell().textContent=day(r.date);tr.insertCell().textContent=r.event}
+    tr.insertCell().textContent=label(r.type);tr.insertCell().textContent=day(r.date);tr.insertCell().textContent=r.event;tr.insertCell().textContent=SRC[r.source]||r.source}
   if(!d.rows.length)message("Nessun indicatore trovato.");
   const pages=Math.max(1,Math.ceil(d.total/d.page_size));
   $("total").textContent=num(d.total)+" indicatori";$("page").textContent=page+" di "+num(pages);
@@ -109,19 +113,21 @@ async function status(){
     sel.replaceChildren(new Option("Tutte",""));
     for(const[t,n]of Object.entries(s.types))sel.add(new Option(`${label(t)} (${num(n)})`,t));
     sel.value=s.types[old]?old:"";
-    $("status").textContent=(s.last_sync?`Aggiornato il ${new Date(s.last_sync).toLocaleString("it-IT")}, ${num(s.events)} allerte`:"Nessun dato: prima sincronizzazione in corso o da avviare")+(s.last_error?`. Ultimo errore: ${s.last_error}`:"");
-    $("status").className=s.last_error?"err":"";
+    $("status").replaceChildren(...s.sources.map(x=>{const n=document.createElement("div");
+      n.textContent=SRC[x.id]+": "+(x.last_sync?`${num(x.iocs)} indicatori, aggiornato il ${new Date(x.last_sync).toLocaleString("it-IT")}`:"nessun dato, prima sincronizzazione in corso o da avviare")+(x.last_error?`. Ultimo errore: ${x.last_error}`:"");
+      if(x.last_error)n.className="err";return n}));$("status").className="";
+    const pending=s.sources.some(x=>!x.last_sync&&!x.last_error);
     // Prima sincronizzazione in corso sul server: si ricontrolla finché arrivano i dati.
-    if(!s.last_sync){waiting=true;setTimeout(status,3000)}else if(waiting){waiting=false;load();edl()}
+    if(pending){waiting=true;setTimeout(status,3000)}else if(waiting){waiting=false;load();edl()}
   }catch(x){$("status").textContent=x.message;$("status").className="err"}
 }
 async function edl(){
   const me=++eseq,v=Object.fromEntries(new FormData(e)),k=v.kind;$("domlab").hidden=k!=="url";
-  let path="/edl/";
+  let path="/edl/";if(v.source)path+=`source=${v.source}/`;
   if(v.days)path+=`days=${v.days}/`;if(v.max)path+=`max=${encodeURIComponent(v.max)}/`;
   if(v.q)path+=`q=${encodeURIComponent(v.q)}/`;if(v.exclude)path+=`exclude=${encodeURIComponent(v.exclude)}/`;if(v.all)path+="ids=0/";if(k==="url"&&v.domains)path+="domains=1/";
   path+=k+".txt";
-  const url=location.origin+path,n="csirt-italia-"+k;
+  const url=location.origin+path,n=({csirt:"csirt-italia-",ios:"ios-exploit-"}[v.source]||"ioc-")+k;
   $("url").textContent=url;$("dl").href=path;$("dl").download=n+".txt";
   $("cli").textContent=`set external-list ${n} type ${k} url "${url}"\nset external-list ${n} type ${k} recurring hourly`;
   try{const r=await get(path),t=await r.text();if(me!==eseq)return;const c=+r.headers.get("X-EDL-Entries"),s=+r.headers.get("X-EDL-Skipped");
@@ -142,7 +148,7 @@ for(const b of document.querySelectorAll("[data-s]"))b.onclick=()=>{const s=b.da
 $("copy").onclick=()=>copy($("copy"),"url");$("copycli").onclick=()=>copy($("copycli"),"cli");
 $("sync").onclick=async()=>{const b=$("sync");b.disabled=true;b.textContent="Aggiornamento…";let err;
   try{await get("/api/sync",{method:"POST",headers:{"X-Requested-With":"csirt-ioc"}})}catch(x){try{err=JSON.parse(x.message).error}catch{err=x.message}}
-  b.disabled=false;b.textContent="Aggiorna dal feed";await status();if(err){$("status").textContent="Aggiornamento non riuscito: "+err;$("status").className="err"}load();edl()};
+  b.disabled=false;b.textContent="Aggiorna dai feed";await status();if(err){$("status").textContent="Aggiornamento non riuscito: "+err;$("status").className="err"}load();edl()};
 status();load();edl();
 </script>
 </body>
