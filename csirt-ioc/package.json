@@ -1,0 +1,14 @@
+{
+  "name": "csirt-ioc",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --test-scheduled",
+    "deploy": "wrangler deploy",
+    "test": "wrangler deploy --dry-run --outdir .build && node --test tests/*.test.js"
+  },
+  "devDependencies": {
+    "miniflare": "5.20261217.1",
+    "wrangler": "4.177.0"
+  }
+}

@@ -445,6 +445,14 @@ def search(db, f, limit=None, offset=0):
 # --------------------------------------------------------------------------
 # EDL Palo Alto
 # --------------------------------------------------------------------------
+NON_ROUTABLE = [ipaddress.ip_network(n) for n in (
+    "0.0.0.0/8", "10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8", "169.254.0.0/16",
+    "172.16.0.0/12", "192.0.0.0/24", "192.0.2.0/24", "192.168.0.0/16", "198.18.0.0/15",
+    "198.51.100.0/24", "203.0.113.0/24", "224.0.0.0/3",
+    "::/16", "64:ff9b:1::/48", "100::/64", "2001::/23", "2001:db8::/32", "2002::/16",
+    "3fff::/20", "fc00::/7", "fe80::/10", "ff00::/8")]
+
+
 def edl_ip(value):
     """IP/CIDR pubblico, oppure None (privati, riservati e reti enormi esclusi)."""
     try:
@@ -453,7 +461,8 @@ def edl_ip(value):
         return None
     if net.prefixlen < (8 if net.version == 4 else 19):
         return None
-    if not (net[0].is_global and net[-1].is_global) or net.is_multicast:
+    # Si controlla la sovrapposizione: 172.0.0.0/8 contiene la rete privata 172.16.0.0/12.
+    if any(net.version == n.version and net.overlaps(n) for n in NON_ROUTABLE):
         return None
     return str(net[0]) if net.num_addresses == 1 else str(net)
 
@@ -554,7 +563,7 @@ def build_edl(db, kind, opts, allowlist=((), ())):
 # --------------------------------------------------------------------------
 def csv_safe(v):
     v = str(v)
-    return "'" + v if v[:1] in "=+-@\t\r" else v  # evita formule in Excel
+    return "'" + v if v.startswith(tuple("=+-@\t\r")) else v  # evita formule in Excel
 
 
 class Handler(BaseHTTPRequestHandler):

@@ -1,3 +1,7 @@
 iocs.db*
 __pycache__/
 *.pem
+node_modules/
+.wrangler/
+.build/
+.dev.vars*

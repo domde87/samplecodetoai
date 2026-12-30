@@ -189,6 +189,16 @@ class Ios(Base):
 
 
 class Formats(unittest.TestCase):
+    def test_csv_safe(self):
+        self.assertEqual([m.csv_safe(v) for v in ("", "a", "=1+1", 0)], ["", "a", "'=1+1", "0"])
+
+    def test_cases_shared_with_worker(self):
+        cases = json.loads(Path(__file__).with_name("formats.json").read_text(encoding="utf-8"))
+        for kind, pairs in cases.items():
+            for value, expected in pairs:
+                with self.subTest(kind=kind, value=value):
+                    self.assertEqual(getattr(m, "edl_" + kind)(value), expected)
+
     def test_ip(self):
         for v in ("0.0.0.0/0", "127.0.0.1", "192.168.1.0/24", "224.0.0.1", "x", "::1"):
             self.assertIsNone(m.edl_ip(v), v)

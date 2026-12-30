@@ -1,0 +1,24 @@
+{
+  "ip": [
+    ["8.8.8.9/24", "8.8.8.0/24"], ["1.2.3.4", "1.2.3.4"], ["1.2.3.4/32", "1.2.3.4"],
+    ["2606:4700:0:0::1111", "2606:4700::1111"], ["2606:4700::/32", "2606:4700::/32"],
+    ["0.0.0.0/0", null], ["127.0.0.1", null], ["192.168.1.0/24", null], ["224.0.0.1", null],
+    ["100.64.0.1", null], ["172.0.0.0/8", null], ["192.0.0.0/8", null], ["1.2.3", null],
+    ["01.2.3.4", null], ["1.2.3.256", null], ["1.2.3.4/33", null], ["x", null], ["::1", null],
+    ["fe80::1", null], ["::ffff:10.0.0.1", null], ["2001:db8::1", null], ["", null]
+  ],
+  "domain": [
+    ["Example.COM.", "example.com"], ["caffè.it", "xn--caff-8oa.it"], ["_dmarc.a.it", "_dmarc.a.it"],
+    ["1.2.3.4", null], ["localhost", null], ["a b.it", null], ["http://a.it", null],
+    ["*.a.it", null], ["-a.it", null], ["a-.it", null], ["a..it", null], ["", null]
+  ],
+  "url": [
+    ["https://a.it:443/x y#f", "a.it/x%20y"], ["http://1.2.3.4:8080/x", "1.2.3.4:8080/x"],
+    ["HTTP://Evil.IT", "evil.it/"], ["http://evil.it?b=1", "evil.it/?b=1"],
+    ["evil.it/a?b=1&c=è", "evil.it/a?b=1&c=%C3%A8"], ["http://u:p@evil.it/", "evil.it/"],
+    ["http://[2606:4700::1111]/x", "[2606:4700::1111]/x"], ["http://a.it/a/../b", "a.it/a/../b"],
+    ["http://a.it/%41|\"", "a.it/%41%7C%22"], ["http://a.it:80/", "a.it/"], ["https://a.it:80/", "a.it:80/"],
+    ["http://a.it/*", null], ["http://a.it/^", null], ["http://10.0.0.1/x", null], ["http://[::1]/", null],
+    ["http://a.it:bad/", null], ["http://a.it:99999/", null], ["/solo/path", null], ["", null]
+  ]
+}

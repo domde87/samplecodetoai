@@ -122,8 +122,44 @@ Per pubblicare le liste su un web server esistente, ad esempio da cron:
 python3 csirt_ioc.py sync && python3 csirt_ioc.py edl ip --days 90 -o /var/www/html/ip.txt
 ```
 
+## Pubblicare su Cloudflare Workers
+
+In `worker/` c'è una versione per Cloudflare Workers con la stessa pagina e gli stessi
+indirizzi EDL. I dati stanno in un database D1 e un Cron Trigger li aggiorna ogni ora.
+
+Servono Node.js 22.19 o successivo e il **piano Workers Paid**: con il piano gratuito
+i limiti di CPU (10 ms) e di richieste in uscita (50) non bastano a caricare i feed.
+
+```bash
+npm install
+npx wrangler login
+npm run deploy                             # crea anche il database D1
+npx wrangler secret put CSIRT_IOC_AUTH     # utente:password
+```
+
+Aprire l'indirizzo mostrato dal deploy: la prima visita avvia il caricamento, che
+richiede circa un minuto.
+
+- **Dopo il primo deploy** wrangler scrive `database_id` in `wrangler.jsonc`: va
+  salvato nel repository, così i deploy successivi usano lo stesso database.
+- **Senza `CSIRT_IOC_AUTH` il Worker è pubblico** in lettura e il pulsante di
+  aggiornamento è disattivato. I dati provengono da fonti pubbliche, ma gli indirizzi
+  EDL mostrano quali filtri si usano.
+- **Con la password**, sul firewall servono Client Authentication e un Certificate
+  Profile con la CA che firma il certificato del Worker.
+- `allowlist.txt` è incluso nel deploy: dopo una modifica rieseguire `npm run deploy`.
+- Le sorgenti si cambiano in `vars` di `wrangler.jsonc`. `IOS_SOURCE` vuoto disattiva
+  iOS Exploit Tracker.
+- Lo storico riparte da zero: i dati di `iocs.db` non vengono trasferiti.
+- Errori e aggiornamenti: `npx wrangler tail`, oppure Cron Events nella dashboard.
+
+Per provarlo in locale: `npm run dev`.
+
 ## Test
 
 ```bash
-python3 -m unittest discover -s tests
+python3 -m unittest discover -s tests    # versione Python
+npm test                                 # versione Workers
 ```
+
+`tests/formats.json` contiene i casi di conversione verificati su entrambe le versioni.

@@ -1,0 +1,18 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "csirt-ioc",
+  "main": "worker/index.js",
+  "compatibility_date": "2026-12-15",
+  // La pagina passa dal Worker, così la password protegge anche quella.
+  "assets": { "directory": "web", "binding": "ASSETS", "run_worker_first": true },
+  // Senza database_id: wrangler crea il database al primo deploy.
+  "d1_databases": [{ "binding": "DB", "database_name": "csirt-ioc" }],
+  "triggers": { "crons": ["7 * * * *"] },
+  "vars": {
+    "CSIRT_SOURCE": "https://www.csirt.gov.it/feed-misp",
+    // Vuoto per disattivare questa sorgente.
+    "IOS_SOURCE": "https://raw.githubusercontent.com/netsec-it/ios-exploit-delivery-tracker/main/data"
+  },
+  "preview_urls": false,
+  "observability": { "enabled": true }
+}
